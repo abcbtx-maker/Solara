@@ -258,12 +258,12 @@ export function buildAudioProxyUrl(url) {
 
     try {
         const parsedUrl = new URL(url, window.location.href);
-        if (parsedUrl.protocol === "https:") {
+        if (parsedUrl.protocol === "https:" && !/(^|\.)kuwo\.cn$/i.test(parsedUrl.hostname)) {
             return parsedUrl.toString();
         }
 
-        if (parsedUrl.protocol === "http:" && /(^|\.)kuwo\.cn$/i.test(parsedUrl.hostname)) {
-            return `${API.baseUrl}?target=${encodeURIComponent(parsedUrl.toString())}`;
+        if (/(^|\.)kuwo\.cn$/i.test(parsedUrl.hostname)) {
+            return `/proxy?target=${encodeURIComponent(parsedUrl.toString())}`;
         }
 
         return parsedUrl.toString();
