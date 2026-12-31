@@ -45,7 +45,7 @@ async function kuwoFallback(p: URLSearchParams): Promise<Response | null> {
         if (size > 1000000) break;
       }
       if (!best) return json({ url: "", br: 0, size: 0 });
-      return json({ url: best.url, br: best.br, size: best.size });
+      return json({ url: best.url.replace(/^https:/, "http:"), br: best.br, size: best.size });
     }
     if (types === "pic") {
       const id = p.get("id") || "";
@@ -71,7 +71,7 @@ export async function onRequest(context: any): Promise<Response> {
   const { request, env } = context;
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET,HEAD,OPTIONS", "Access-Control-Allow-Headers": "*" } });
   const url = new URL(request.url);
-  const target = url.searchParams.get("url");
+  const target = url.searchParams.get("target") || url.searchParams.get("url");
   if (target) {
     try {
       const t = new URL(target);
