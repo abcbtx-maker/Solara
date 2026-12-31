@@ -86,7 +86,7 @@ export async function onRequest(context: any): Promise<Response> {
       return new Response(request.method === "HEAD" ? null : r.body, { status: r.status, headers: h });
     } catch { return json({ error: "proxy failed" }, 502); }
   }
-  const base = (env && env.MUSIC_API_BASE) || DEFAULT_API_BASE_URL;
+  if (url.searchParams.get("source") === "kuwo") { const fb = await kuwoFallback(url.searchParams); if (fb) return fb; }   const base = (env && env.MUSIC_API_BASE) || DEFAULT_API_BASE_URL;
   try {
     const r = await fetch(base + "?" + url.searchParams.toString(), { headers: { "User-Agent": "Mozilla/5.0" } });
     if (r.ok) {
