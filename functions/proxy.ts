@@ -45,7 +45,7 @@ async function kuwoFallback(p: URLSearchParams): Promise<Response | null> {
         if (size > 1000000) break;
       }
       if (!best) return json({ url: "", br: 0, size: 0 });
-      return json({ url: "/proxy?url=" + encodeURIComponent(best.url), br: best.br, size: best.size });
+      return json({ url: best.url, br: best.br, size: best.size });
     }
     if (types === "pic") {
       const id = p.get("id") || "";
