@@ -88,7 +88,7 @@ export async function onRequest(context: any): Promise<Response> {
   }
   if (url.searchParams.get("source") === "kuwo") { const fb = await kuwoFallback(url.searchParams); if (fb) return fb; }   const base = (env && env.MUSIC_API_BASE) || DEFAULT_API_BASE_URL;
   try {
-    const r = await fetch(base + "?" + url.searchParams.toString(), { headers: { "User-Agent": "Mozilla/5.0" } });
+    const r = await fetch(((env && env.MUSIC_API_BASE) || DEFAULT_API_BASE_URL) + "?" + url.searchParams.toString(), { headers: { "User-Agent": "Mozilla/5.0" } });
     if (r.ok) {
       const text = await r.text();
       if (text && text !== "[]") return new Response(text, { status: 200, headers: cors(r.headers) });
