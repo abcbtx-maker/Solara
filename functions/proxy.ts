@@ -2,8 +2,9 @@ const DEFAULT_API_BASE_URL = "https://music-api.gdstudio.xyz/api.php";
 const KUWO_HOST_PATTERN = /(^|\.)kuwo\.cn$/i;
 function cors(init?: Headers): Headers {
   const h = new Headers(init);
+  h.delete("content-encoding");
   h.set("Access-Control-Allow-Origin", "*");
-  h.set("Cache-Control", "no-store");
+  h.set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges");
   return h;
 }
 function json(data: unknown, status = 200): Response {
@@ -11,7 +12,7 @@ function json(data: unknown, status = 200): Response {
 }
 async function kuwoFallback(p: URLSearchParams): Promise<Response | null> {
   const types = p.get("types") || "";
-  const ua = { "User-Agent": "Mozilla/5.0", Referer: "https://www.kuwo.cn/" };
+  const ua = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", Referer: "https://www.kuwo.cn/" };
   try {
     if (types === "search") {
       const name = p.get("name") || "";
@@ -28,11 +29,23 @@ async function kuwoFallback(p: URLSearchParams): Promise<Response | null> {
     }
     if (types === "url") {
       const id = p.get("id") || "";
-      const r = await fetch("https://antiserver.kuwo.cn/anti.s?format=mp3&rid=MUSIC_" + id + "&type=convert_url3&br=320kmp3&from=web", { headers: ua });
-      const t = await r.text();
-      let url = t.trim();
-      try { url = JSON.parse(t).url || url; } catch {}
-      return json({ url, br: 320, size: 0 });
+      let best: any = null;
+      for (const br of [128, 320, 96, 64]) {
+        const r = await fetch("https://antiserver.kuwo.cn/anti.s?format=mp3&rid=MUSIC_" + id + "&type=convert_url3&br=" + br + "kmp3&from=web", { headers: ua });
+        const t = await r.text();
+        let url = "";
+        try { url = JSON.parse(t).url || ""; } catch { url = t.trim(); }
+        if (!url.startsWith("http")) continue;
+        let size = 0;
+        try {
+          const h = await fetch(url, { method: "HEAD", headers: ua });
+          size = parseInt(h.headers.get("content-length") || "0");
+        } catch {}
+        if (!best || size > best.size) best = { url, br, size };
+        if (size > 1000000) break;
+      }
+      if (!best) return json({ url: "", br: 0, size: 0 });
+      return json({ url: "/proxy?url=" + encodeURIComponent(best.url), br: best.br, size: best.size });
     }
     if (types === "pic") {
       const id = p.get("id") || "";
@@ -49,7 +62,7 @@ async function kuwoFallback(p: URLSearchParams): Promise<Response | null> {
         const ss = (sec % 60).toFixed(2).padStart(5, "0");
         return "[" + mm + ":" + ss + "]" + (l.lineLyric || "");
       });
-      return json({ lyric: lines.join("\n"), tlyric: "" });
+      return json({ lyric: lines.join(String.fromCharCode(10)), tlyric: "" });
     }
   } catch { return null; }
   return null;
@@ -63,18 +76,26 @@ export async function onRequest(context: any): Promise<Response> {
     try {
       const t = new URL(target);
       if (!KUWO_HOST_PATTERN.test(t.hostname)) return json({ error: "forbidden" }, 403);
-      const r = await fetch(t.toString(), { headers: { "User-Agent": "Mozilla/5.0", Referer: "https://www.kuwo.cn/", Range: request.headers.get("Range") || "" } });
-      return new Response(r.body, { status: r.status, headers: cors(r.headers) });
+      const headers: any = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", Referer: "https://www.kuwo.cn/" };
+      const range = request.headers.get("Range");
+      if (range) headers.Range = range;
+      const r = await fetch(t.toString(), { method: request.method === "HEAD" ? "HEAD" : "GET", headers });
+      const h = cors(r.headers);
+      h.set("Accept-Ranges", "bytes");
+      if (!h.get("content-type") || h.get("content-type")?.includes("text")) h.set("Content-Type", "audio/mpeg");
+      return new Response(request.method === "HEAD" ? null : r.body, { status: r.status, headers: h });
     } catch { return json({ error: "proxy failed" }, 502); }
   }
   const base = (env && env.MUSIC_API_BASE) || DEFAULT_API_BASE_URL;
   try {
-    const upstream = base + "?" + url.searchParams.toString();
-    const r = await fetch(upstream, { headers: { "User-Agent": "Mozilla/5.0" } });
-    if (r.ok) return new Response(r.body, { status: r.status, headers: cors(r.headers) });
+    const r = await fetch(base + "?" + url.searchParams.toString(), { headers: { "User-Agent": "Mozilla/5.0" } });
+    if (r.ok) {
+      const text = await r.text();
+      if (text && text !== "[]") return new Response(text, { status: 200, headers: cors(r.headers) });
+    }
     const fb = await kuwoFallback(url.searchParams);
     if (fb) return fb;
-    return new Response(r.body, { status: r.status, headers: cors(r.headers) });
+    return json({ error: "upstream failed" }, 502);
   } catch {
     const fb = await kuwoFallback(url.searchParams);
     if (fb) return fb;
